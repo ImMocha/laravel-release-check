@@ -1,0 +1,84 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/../src/ReleaseCheck.php';
+
+use LaravelReleaseCheck\ReleaseCheck;
+
+$help = <<<'TEXT'
+Usage: php bin/laravel-release-check [options]
+
+  --project PATH    Application directory. Defaults to the working directory.
+  --web-root PATH   Configured document root. Defaults to the app's public/.
+  --manifest PATH   Check a Vite manifest and the files it references.
+  --json            Print a machine-readable report.
+  --help            Show this help.
+
+Relative paths are resolved from the working directory.
+Exit codes: 0 checks passed (warnings allowed), 1 failed checks, 2 bad input.
+TEXT;
+
+$paths = ['--project' => null, '--web-root' => null, '--manifest' => null];
+$json = false;
+
+for ($index = 1; $index < count($argv); $index++) {
+    $argument = $argv[$index];
+
+    if ($argument === '--help') {
+        fwrite(STDOUT, $help . PHP_EOL);
+        exit(0);
+    }
+
+    if ($argument === '--json') {
+        $json = true;
+        continue;
+    }
+
+    if (!array_key_exists($argument, $paths)) {
+        fwrite(STDERR, "Unexpected argument. Run with --help for usage.\n");
+        exit(2);
+    }
+
+    $value = $argv[++$index] ?? null;
+    if ($value === null || $value === '' || str_starts_with($value, '--') || $paths[$argument] !== null) {
+        fwrite(STDERR, "Provide exactly one path for $argument.\n");
+        exit(2);
+    }
+
+    $paths[$argument] = $value;
+}
+
+$project = realpath($paths['--project'] ?? '.');
+if ($project === false || !is_dir($project)) {
+    fwrite(STDERR, "The application directory does not exist or is inaccessible.\n");
+    exit(2);
+}
+
+$checks = (new ReleaseCheck())->run(
+    $project,
+    $paths['--web-root'] ?? $project . '/public',
+    $paths['--manifest'],
+);
+
+$summary = ['pass' => 0, 'warn' => 0, 'fail' => 0];
+foreach ($checks as $check) {
+    $summary[$check['status']]++;
+}
+
+if ($json) {
+    fwrite(STDOUT, json_encode([
+        'php_cli_version' => PHP_VERSION,
+        'summary' => $summary,
+        'checks' => $checks,
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL);
+} else {
+    fwrite(STDOUT, 'Laravel Release Check — PHP CLI ' . PHP_VERSION . PHP_EOL . PHP_EOL);
+    foreach ($checks as $check) {
+        fwrite(STDOUT, sprintf("[%s] %s\n", strtoupper($check['status']), $check['message']));
+    }
+    fwrite(STDOUT, sprintf("\n%d passed, %d warnings, %d failed.\n", $summary['pass'], $summary['warn'], $summary['fail']));
+}
+
+exit($summary['fail'] > 0 ? 1 : 0);

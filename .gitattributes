@@ -1,0 +1,2 @@
+* text=auto
+bin/laravel-release-check text eol=lf

@@ -1,0 +1,13 @@
+{
+    "name": "immocha/laravel-release-check",
+    "description": "Read-only preflight checks for Laravel deployments on shared hosting.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2"
+    },
+    "bin": ["bin/laravel-release-check"],
+    "scripts": {
+        "test": "@php tests/run.php"
+    }
+}
